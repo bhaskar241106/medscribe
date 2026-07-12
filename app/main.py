@@ -1,12 +1,17 @@
 import os
 import html
 import uuid
+import logging
 from datetime import datetime
 from fastapi import FastAPI, Depends, HTTPException, status, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from typing import List, Dict, Any, Optional
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("medscribe.main")
+
 
 from app.config import DEFAULT_USERS
 from app.models import (
