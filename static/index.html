@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedScribe — Ambient Clinical Dictation Workstation</title>
+    <!-- Google Fonts: Editorial Serif & Clean Grotesque Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- FontAwesome for clinical icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Marked.js for real-time markdown SOAP rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+    <!-- AUTHENTICATION OVERLAY -->
+    <div id="auth-overlay" class="auth-container">
+        <div class="auth-card">
+            <h1 class="brand-title">MedScribe</h1>
+            <p class="brand-subtitle">Ambient Clinical Audio Summarizer & EHR Parser</p>
+            <form id="login-form" class="auth-form">
+                <div class="input-group">
+                    <label for="username">Clinician ID</label>
+                    <input type="text" id="username" required placeholder="e.g., dr_jones" autocomplete="username">
+                </div>
+                <div class="input-group">
+                    <label for="password">Password / Passcode</label>
+                    <input type="password" id="password" required placeholder="••••••••" autocomplete="current-password">
+                </div>
+                <div id="auth-error" class="error-banner hidden"></div>
+                <button type="submit" class="btn-primary">Authenticate</button>
+            </form>
+            <div class="auth-credentials-hint">
+                <p><strong>Demo Roles:</strong></p>
+                <p>Clinician: <code>dr_jones</code> / <code>clinician123</code></p>
+                <p>Administrator: <code>admin_alex</code> / <code>admin123</code></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN CLINICAL WORKSTATION -->
+    <div id="app-container" class="app-layout hidden">
+        
+        <!-- SIDEBAR DIRECTORY -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2 class="brand-logo">MedScribe</h2>
+                <div class="user-badge">
+                    <i class="fa-solid fa-user-md"></i>
+                    <span id="user-display-name">Loading...</span>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section-title">Patient Records</div>
+                <ul id="patient-list" class="patient-list-group">
+                    <!-- Loaded dynamically -->
+                </ul>
+                
+                <div class="nav-section-title">Administration</div>
+                <ul class="admin-nav-group">
+                    <li id="nav-workspace" class="active"><i class="fa-solid fa-stethoscope"></i> Dictation Suite</li>
+                    <li id="nav-audit" class="admin-only"><i class="fa-solid fa-shield-halved"></i> Audit Trails</li>
+                </ul>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button id="btn-logout" class="btn-logout"><i class="fa-solid fa-power-off"></i> Logout</button>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT PANEL -->
+        <main class="main-content">
+            
+            <!-- CLINICAL WORKSPACE VIEW -->
+            <section id="workspace-view" class="view-panel">
+                <header class="patient-banner">
+                    <div class="patient-meta">
+                        <div class="meta-item">
+                            <label>Active Patient</label>
+                            <h2 id="banner-patient-name">Select a patient</h2>
+                        </div>
+                        <div class="meta-item">
+                            <label>MRN</label>
+                            <span id="banner-patient-mrn">—</span>
+                        </div>
+                        <div class="meta-item">
+                            <label>DOB</label>
+                            <span id="banner-patient-dob">—</span>
+                        </div>
+                    </div>
+                    <div class="banner-actions">
+                        <button id="btn-new-patient" class="btn-secondary"><i class="fa-solid fa-plus"></i> New Patient</button>
+                    </div>
+                </header>
+
+                <div class="workspace-grid">
+                    
+                    <!-- LEFT COLUMN: DICTATION & TRANSCRIPT -->
+                    <div class="column-left">
+                        <div class="card panel-recorder">
+                            <div class="panel-header">
+                                <h3>Ambient Session Recorder</h3>
+                                <div class="session-badge-container">
+                                    <span id="recording-badge" class="recording-badge inactive">
+                                        <span class="pulse-dot"></span>
+                                        <span id="recording-status-text">Idle</span>
+                                    </span>
+                                </div>
+                            </div>
+                            
+                            <div class="waveform-container">
+                                <canvas id="waveform-canvas"></canvas>
+                                <div id="recording-timer" class="recording-timer">00:00</div>
+                            </div>
+
+                            <div class="recorder-controls">
+                                <button id="btn-record" class="btn-record-start">
+                                    <i class="fa-solid fa-microphone"></i> Start Audio Summarizer
+                                </button>
+                                <button id="btn-stop" class="btn-record-stop hidden">
+                                    <i class="fa-solid fa-stop"></i> Finalize Dictation
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="card panel-transcript">
+                            <div class="panel-header">
+                                <h3>Encounter Transcript <span class="sub-label">(Incremental ASR Feed)</span></h3>
+                                <button id="btn-clear-transcript" class="btn-text-only" title="Clear current transcript"><i class="fa-solid fa-trash-can"></i></button>
+                            </div>
+                            <div class="transcript-scroll-area">
+                                <div id="transcript-content" class="transcript-placeholder">
+                                    Ambient clinical audio transcription will render here in real-time as spoken...
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT COLUMN: SOAP NOTE GENERATION & REVIEW -->
+                    <div class="column-right">
+                        <div class="card panel-soap">
+                            <div class="panel-header">
+                                <h3>EHR Document (SOAP Summary)</h3>
+                                <div class="tab-controls">
+                                    <button class="tab-btn active" data-tab="edit-mode"><i class="fa-solid fa-pen-fancy"></i> Structured Editor</button>
+                                    <button class="tab-btn" data-tab="preview-mode"><i class="fa-solid fa-eye"></i> Markdown Review</button>
+                                </div>
+                            </div>
+
+                            <!-- Structured SOAP Sections Editor -->
+                            <div id="soap-edit-mode" class="soap-tab-content active">
+                                <div class="soap-section-row">
+                                    <label class="soap-label">Subjective</label>
+                                    <textarea id="soap-subjective" placeholder="Patient symptoms, primary complaints, medical history..."></textarea>
+                                </div>
+                                <div class="soap-section-row">
+                                    <label class="soap-label">Objective</label>
+                                    <textarea id="soap-objective" placeholder="Blood pressure, heart rate, physical exam findings..."></textarea>
+                                </div>
+                                <div class="soap-section-row">
+                                    <label class="soap-label">Assessment</label>
+                                    <textarea id="soap-assessment" placeholder="Primary diagnosis, clinical impressions, differential diagnoses..."></textarea>
+                                </div>
+                                <div class="soap-section-row">
+                                    <label class="soap-label">Plan</label>
+                                    <textarea id="soap-plan" placeholder="Prescribed medications, dosage instructions, referrals, follow-up schedule..."></textarea>
+                                </div>
+                            </div>
+
+                            <!-- Markdown SOAP Review -->
+                            <div id="soap-preview-mode" class="soap-tab-content markdown-body">
+                                <!-- Rendered dynamically by marked.js -->
+                            </div>
+                        </div>
+
+                        <!-- STRUCTURED ENTITIES TRAY -->
+                        <div class="card panel-entities">
+                            <div class="panel-header">
+                                <h3>AI Clinical NER Review <span class="sub-label">(Verify before committing to EHR)</span></h3>
+                            </div>
+                            
+                            <div class="entity-grid-categories">
+                                <div class="entity-category-column">
+                                    <h4 class="category-header symptom-color"><i class="fa-solid fa-head-side-virus"></i> Symptoms</h4>
+                                    <div id="entity-list-symptoms" class="entity-chips-container">
+                                        <p class="entity-empty-placeholder">No symptoms extracted</p>
+                                    </div>
+                                </div>
+                                <div class="entity-category-column">
+                                    <h4 class="category-header diagnosis-color"><i class="fa-solid fa-file-medical"></i> Diagnoses</h4>
+                                    <div id="entity-list-diagnoses" class="entity-chips-container">
+                                        <p class="entity-empty-placeholder">No diagnoses extracted</p>
+                                    </div>
+                                </div>
+                                <div class="entity-category-column">
+                                    <h4 class="category-header prescription-color"><i class="fa-solid fa-pills"></i> Rx Prescriptions</h4>
+                                    <div id="entity-list-rx" class="entity-chips-container">
+                                        <!-- Built from linked Medication, Dosage, Frequency -->
+                                        <p class="entity-empty-placeholder">No prescriptions matched</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="ehr-actions">
+                                <button id="btn-commit-ehr" class="btn-commit-ehr" disabled>
+                                    <i class="fa-solid fa-cloud-arrow-up"></i> Commit to Patient EHR
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECURITY AUDIT TRAILS VIEW (ADMIN ONLY) -->
+            <section id="audit-view" class="view-panel hidden">
+                <header class="panel-header-audit">
+                    <div>
+                        <h2>System Audit Trails</h2>
+                        <p class="audit-sub">HIPAA Compliance Access & System Edit Records</p>
+                    </div>
+                    <button id="btn-refresh-audit" class="btn-secondary"><i class="fa-solid fa-arrows-rotate"></i> Refresh Trails</button>
+                </header>
+
+                <div class="card audit-log-table-container">
+                    <table class="audit-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp (UTC)</th>
+                                <th>User ID</th>
+                                <th>Action Taken</th>
+                                <th>Patient ID</th>
+                                <th>Log Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-tbody">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- NEW PATIENT MODAL DIALOG -->
+    <div id="patient-modal" class="modal hidden">
+        <div class="modal-backdrop"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Add New Patient Profile</h3>
+                <button id="btn-close-modal" class="btn-modal-close">&times;</button>
+            </div>
+            <form id="new-patient-form">
+                <div class="input-group">
+                    <label for="new-patient-id">Patient unique ID</label>
+                    <input type="text" id="new-patient-id" required placeholder="e.g. P1004">
+                </div>
+                <div class="input-group">
+                    <label for="new-patient-name">Patient Full Name</label>
+                    <input type="text" id="new-patient-name" required placeholder="e.g. Samuel Henderson">
+                </div>
+                <div class="input-group">
+                    <label for="new-patient-dob">Date of Birth</label>
+                    <input type="date" id="new-patient-dob" required>
+                </div>
+                <div class="input-group">
+                    <label for="new-patient-mrn">Medical Record Number (MRN)</label>
+                    <input type="text" id="new-patient-mrn" required placeholder="e.g. MRN-77301-D">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btn-cancel-patient" class="btn-secondary">Cancel</button>
+                    <button type="submit" class="btn-primary">Create Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- BOTTOM APP STATUS BAR -->
+    <footer class="app-status-bar">
+        <div class="status-left">
+            <span class="status-indicator-dot online"></span>
+            <span>API Server: Operational</span>
+            <span class="status-separator">|</span>
+            <span id="db-status-badge"><i class="fa-solid fa-database"></i> Querying...</span>
+        </div>
+        <div class="status-right">
+            <span>Security Standard: TLS 1.3 / AES-256</span>
+            <span class="status-separator">|</span>
+            <span>Compliance: HIPAA Audit Mode</span>
+        </div>
+    </footer>
+
+</body>
+</html>
